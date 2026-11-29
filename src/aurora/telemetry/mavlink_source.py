@@ -53,6 +53,20 @@ class MavlinkTelemetrySource:
             "satellites_visible": None,
         }
 
+        # Initialize armed state from the heartbeat already received.
+        armed_flag = (
+            self.mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED
+        )
+        self.state["armed"] = bool(
+            heartbeat.base_mode & armed_flag
+        )
+
+        # Initialize flight mode from the heartbeat.
+        try:
+            self.state["flight_mode"] = self.connection.flightmode
+        except AttributeError:
+            self.state["flight_mode"] = None
+
     def poll(self, timeout=1.0):
         """Read one MAVLink message and return the latest known state."""
 
@@ -78,19 +92,25 @@ class MavlinkTelemetrySource:
                 self.state["heading_deg"] = message.hdg / 100.0
 
         elif message_type == "VFR_HUD":
-            self.state["ground_speed_m_s"] = float(message.groundspeed)
+            self.state["ground_speed_m_s"] = float(
+                message.groundspeed
+            )
             self.state["heading_deg"] = float(message.heading)
 
         elif message_type == "GPS_RAW_INT":
             self.state["gps_fix_type"] = int(message.fix_type)
-            self.state["satellites_visible"] = int(message.satellites_visible)
+            self.state["satellites_visible"] = int(
+                message.satellites_visible
+            )
 
         elif message_type == "HEARTBEAT":
             armed_flag = (
                 self.mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED
             )
 
-            self.state["armed"] = bool(message.base_mode & armed_flag)
+            self.state["armed"] = bool(
+                message.base_mode & armed_flag
+            )
 
             try:
                 self.state["flight_mode"] = self.connection.flightmode
