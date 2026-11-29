@@ -37,7 +37,11 @@ def _rectangle_dimensions(southwest, northeast):
 
 
 class SearchGridPlanner:
-    """Generate a serpentine route inside a rectangular GPS search area."""
+    """Generate a serpentine route inside a rectangular GPS search area.
+
+    altitude_m is the planned waypoint height in metres above the
+    explicitly defined mission home position. It is not AGL altitude.
+    """
 
     def __init__(
         self,
@@ -137,6 +141,7 @@ class SearchGridPlanner:
             "settings": {
                 "lane_spacing_m": self.lane_spacing_m,
                 "altitude_m": self.altitude_m,
+                "altitude_reference": "HOME_RELATIVE",
                 "speed_m_s": self.speed_m_s,
                 "lane_count": len(self.lane_positions),
             },
@@ -193,6 +198,7 @@ class SearchGridPlanner:
                     "lane_count": len(self.lane_positions),
                     "waypoint_count": len(self.waypoints),
                     "execution_status": "PLANNED_NOT_EXECUTED",
+                    "altitude_reference": "HOME_RELATIVE",
                 },
             },
         ]
@@ -212,6 +218,7 @@ class SearchGridPlanner:
                     "sequence": point["sequence"],
                     "lane": point["lane"],
                     "altitude_m": point["altitude_m"],
+                    "altitude_reference": "HOME_RELATIVE",
                     "speed_m_s": point["speed_m_s"],
                 },
             })

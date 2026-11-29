@@ -95,3 +95,23 @@ def test_rejects_reversed_rectangle():
             southwest=(49.8730, 8.6520),
             northeast=(49.8720, 8.6500),
         )
+
+def test_search_grid_declares_home_relative_altitude(planner):
+    data = planner.to_dict()
+
+    assert data["settings"]["altitude_reference"] == "HOME_RELATIVE"
+
+
+def test_geojson_waypoints_declare_home_relative_altitude(planner):
+    data = planner.to_geojson()
+
+    waypoint_features = [
+        feature for feature in data["features"]
+        if feature["properties"]["role"] == "WAYPOINT"
+    ]
+
+    assert waypoint_features
+    assert all(
+        feature["properties"]["altitude_reference"] == "HOME_RELATIVE"
+        for feature in waypoint_features
+    )
