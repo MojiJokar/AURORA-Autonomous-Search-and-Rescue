@@ -4,6 +4,15 @@ import json
 from pathlib import Path
 
 from aurora.telemetry.models import TelemetrySnapshot
+from aurora.autonomy.mission_planning.safety import validate_mission_boundary
+from aurora.autonomy.mission_planning.geofence import (
+    MissionGeofence,
+    validate_mission_geofence,
+)
+from aurora.autonomy.mission_planning.route_metrics import calculate_route_distance
+from aurora.autonomy.mission_planning.duration import estimate_mission_duration
+from aurora.autonomy.mission_planning.battery import estimate_battery_endurance
+from aurora.autonomy.mission_planning.waypoints import MissionPlan
 
 
 class MissionReportBuilder:
@@ -27,6 +36,7 @@ class MissionReportBuilder:
         }
         self._tracks = {}
         self._telemetry_samples = []
+        self._planning_assessment = None
 
     def add_frame(self, result, frame_number: int):
         """Add one processed frame to the mission report."""
@@ -120,6 +130,85 @@ class MissionReportBuilder:
 
         return count
 
+    def add_planning_assessment(
+        self,
+        mission,
+        geofence=None,
+        battery_capacity_mah=None,
+        average_current_a=None,
+        reserve_percent=20.0,
+    ):
+        """Attach offline mission-planning assessment results."""
+        if not isinstance(mission, MissionPlan):
+            raise TypeError("mission must be a MissionPlan.")
+
+        if geofence is not None and not isinstance(geofence, MissionGeofence):
+            raise TypeError("geofence must be a MissionGeofence.")
+
+        if (battery_capacity_mah is None) != (average_current_a is None):
+            raise ValueError(
+                "Battery capacity and average current must be provided together."
+            )
+
+        boundary = validate_mission_boundary(mission)
+        distance = calculate_route_distance(mission)
+        duration = estimate_mission_duration(mission)
+
+        geofence_report = None
+        if geofence is not None:
+            geofence_report = validate_mission_geofence(mission, geofence)
+
+        battery_report = None
+        if battery_capacity_mah is not None:
+            battery_report = estimate_battery_endurance(
+                mission,
+                battery_capacity_mah=battery_capacity_mah,
+                average_current_a=average_current_a,
+                reserve_percent=reserve_percent,
+            )
+
+        checks = [boundary.passed]
+        if geofence_report is not None:
+            checks.append(geofence_report.passed)
+        if battery_report is not None:
+            checks.append(battery_report.within_estimated_endurance)
+
+        if not all(checks):
+            overall_status = "FAIL"
+        elif geofence_report is None or battery_report is None:
+            overall_status = "NOT ASSESSED"
+        else:
+            overall_status = "PASS"
+
+        self._planning_assessment = {
+            "status": overall_status,
+            "execution_status": "PLANNED_NOT_EXECUTED",
+            "altitude_reference": "HOME_RELATIVE",
+            "boundary": boundary.to_dict(),
+            "geofence": (
+                geofence_report.to_dict()
+                if geofence_report is not None
+                else {"status": "NOT ASSESSED"}
+            ),
+            "route_distance": distance.to_dict(),
+            "duration": duration.to_dict(),
+            "battery": (
+                battery_report.to_dict()
+                if battery_report is not None
+                else {"status": "NOT ASSESSED"}
+            ),
+            "limitations": [
+                "This is an offline software planning assessment.",
+                "A passing result is not flight authorization.",
+                "Airspace permissions are not verified.",
+                "Terrain, obstacles, and weather are not fully modelled.",
+                "Altitude limits are relative to planned mission home.",
+                "Battery estimates depend on user-supplied assumptions.",
+                "No aircraft commands are sent.",
+                "Mission execution status remains PLANNED_NOT_EXECUTED.",
+            ],
+        }
+
     def to_dict(self):
         """Return the report in JSON-compatible form."""
         return {
@@ -137,6 +226,7 @@ class MissionReportBuilder:
                 self._tracks.values(),
                 key=lambda item: item["track_id"],
             ),
+            "planning_assessment": self._planning_assessment,
             "telemetry": {
                 "sample_count": len(self._telemetry_samples),
                 "latest": (

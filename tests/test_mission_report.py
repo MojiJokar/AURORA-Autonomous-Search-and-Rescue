@@ -113,3 +113,97 @@ def test_invalid_frame_number_is_rejected(frame_number):
 def test_empty_video_paths_are_rejected():
     with pytest.raises(ValueError):
         MissionReportBuilder("", "output.mp4")
+
+
+from aurora.autonomy.mission_planning.geofence import MissionGeofence
+from aurora.autonomy.mission_planning.waypoints import MissionPlan
+from aurora.geospatial.search_grid import SearchGridPlanner
+
+
+def make_sample_mission():
+    planner = SearchGridPlanner(
+        southwest=(49.8720, 8.6500),
+        northeast=(49.8730, 8.6520),
+        lane_spacing_m=20,
+        altitude_m=30,
+        speed_m_s=3,
+    )
+    return MissionPlan.from_search_grid(planner)
+
+
+def make_sample_geofence():
+    return MissionGeofence(
+        south_latitude=49.8710,
+        west_longitude=8.6490,
+        north_latitude=49.8740,
+        east_longitude=8.6530,
+        min_altitude_m=10,
+        max_altitude_m=60,
+    )
+
+
+def test_planning_assessment_without_optional_inputs():
+    builder = MissionReportBuilder("input.mp4", "output.mp4")
+    builder.add_planning_assessment(make_sample_mission())
+    assessment = builder.to_dict()["planning_assessment"]
+
+    assert assessment["status"] == "NOT ASSESSED"
+    assert assessment["boundary"]["status"] == "PASS"
+    assert assessment["geofence"]["status"] == "NOT ASSESSED"
+    assert assessment["battery"]["status"] == "NOT ASSESSED"
+    assert assessment["execution_status"] == "PLANNED_NOT_EXECUTED"
+
+
+def test_planning_assessment_with_all_inputs():
+    builder = MissionReportBuilder("input.mp4", "output.mp4")
+    builder.add_planning_assessment(
+        make_sample_mission(),
+        geofence=make_sample_geofence(),
+        battery_capacity_mah=100000,
+        average_current_a=1,
+        reserve_percent=20,
+    )
+    assessment = builder.to_dict()["planning_assessment"]
+
+    assert assessment["status"] == "PASS"
+    assert assessment["boundary"]["status"] == "PASS"
+    assert assessment["geofence"]["status"] == "PASS"
+    assert assessment["battery"]["status"] == "WITHIN_ESTIMATED_ENDURANCE"
+    assert assessment["route_distance"]["total_distance_m"] > 0
+    assert assessment["duration"]["total_duration_s"] > 0
+
+
+def test_planning_assessment_reports_geofence_failure():
+    builder = MissionReportBuilder("input.mp4", "output.mp4")
+    restrictive_geofence = MissionGeofence(
+        south_latitude=49.8720,
+        west_longitude=8.6500,
+        north_latitude=49.8730,
+        east_longitude=8.6520,
+        min_altitude_m=40,
+        max_altitude_m=60,
+    )
+    builder.add_planning_assessment(
+        make_sample_mission(),
+        geofence=restrictive_geofence,
+    )
+    assessment = builder.to_dict()["planning_assessment"]
+
+    assert assessment["status"] == "FAIL"
+    assert assessment["geofence"]["status"] == "FAIL"
+    assert assessment["geofence"]["altitude_violation_sequences"]
+
+
+def test_planning_assessment_rejects_non_mission():
+    builder = MissionReportBuilder("input.mp4", "output.mp4")
+    with pytest.raises(TypeError):
+        builder.add_planning_assessment(None)
+
+
+def test_planning_assessment_requires_battery_inputs_together():
+    builder = MissionReportBuilder("input.mp4", "output.mp4")
+    with pytest.raises(ValueError):
+        builder.add_planning_assessment(
+            make_sample_mission(),
+            battery_capacity_mah=5000,
+        )

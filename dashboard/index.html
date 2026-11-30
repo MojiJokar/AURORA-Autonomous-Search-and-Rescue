@@ -23,6 +23,11 @@ th,td { padding:10px 8px; text-align:left; border-bottom:1px solid #344357; font
 th { color:#9eacc0; }
 .reason { color:#9eacc0; font-size:12px; }
 #message { color:#ffd166; margin-top:16px; }
+.safety-pass { color:#79d99a; }
+.safety-fail { color:#ff7777; }
+.safety-unknown { color:#ffd166; }
+.safety-line { margin:10px 0; }
+.safety-detail { color:#9eacc0; font-size:13px; }
 footer { color:#8190a5; font-size:12px; margin-top:22px; }
 @media(max-width:800px) { .columns { grid-template-columns:1fr; } body { padding:14px; } }
 </style>
@@ -63,6 +68,26 @@ footer { color:#8190a5; font-size:12px; margin-top:22px; }
     <p id="message">Waiting for mission report...</p>
   </section>
 </div>
+
+
+<section id="planningAssessmentPanel" style="margin-top:16px">
+  <h2>Mission Planning &amp; Safety Assessment</h2>
+  <div class="sub">Offline planning calculations only — not flight authorization.</div>
+  <p class="safety-line">Overall assessment:
+    <strong id="planningOverallStatus" class="safety-unknown">NOT ASSESSED</strong>
+  </p>
+  <p class="safety-line">Boundary: <strong id="boundaryStatus">NOT ASSESSED</strong></p>
+  <div class="safety-detail" id="boundaryDetails">No planning assessment in this report.</div>
+  <p class="safety-line">Geofence: <strong id="geofenceStatus">NOT ASSESSED</strong></p>
+  <div class="safety-detail" id="geofenceDetails">No geofence assessment.</div>
+  <p class="safety-line">Route distance: <strong id="routeDistance">—</strong></p>
+  <p class="safety-line">Estimated duration: <strong id="routeDuration">—</strong></p>
+  <p class="safety-line">Battery: <strong id="batteryStatus">NOT ASSESSED</strong></p>
+  <div class="safety-detail" id="batteryDetails">Battery inputs not supplied.</div>
+  <p class="safety-line">Altitude reference: <strong id="altitudeReference">—</strong></p>
+  <p class="safety-line">Execution status: <strong id="missionExecutionStatus">PLANNED_NOT_EXECUTED</strong></p>
+  <div class="safety-detail" id="planningLimitations"></div>
+</section>
 
 <section style="margin-top:16px">
   <h2>UAV Telemetry</h2>
@@ -121,6 +146,84 @@ function safe(value) {
     "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
   })[c]);
 }
+function setAssessmentStatus(id, value) {
+  const element = document.getElementById(id);
+  const status = String(value || "NOT ASSESSED");
+  element.textContent = status;
+  element.className =
+    status === "PASS" || status === "WITHIN_ESTIMATED_ENDURANCE"
+      ? "safety-pass"
+      : status === "FAIL" || status === "EXCEEDS_ESTIMATED_ENDURANCE"
+        ? "safety-fail"
+        : "safety-unknown";
+}
+
+function renderPlanningAssessment(assessment) {
+  if (!assessment) {
+    setAssessmentStatus("planningOverallStatus", "NOT ASSESSED");
+    setAssessmentStatus("boundaryStatus", "NOT ASSESSED");
+    setAssessmentStatus("geofenceStatus", "NOT ASSESSED");
+    setAssessmentStatus("batteryStatus", "NOT ASSESSED");
+    document.getElementById("boundaryDetails").textContent =
+      "This report does not contain a planning assessment.";
+    document.getElementById("geofenceDetails").textContent =
+      "No geofence assessment was provided.";
+    document.getElementById("batteryDetails").textContent =
+      "Battery inputs were not supplied.";
+    return;
+  }
+
+  setAssessmentStatus("planningOverallStatus", assessment.status);
+  setAssessmentStatus("boundaryStatus", assessment.boundary?.status);
+  setAssessmentStatus("geofenceStatus", assessment.geofence?.status);
+  setAssessmentStatus("batteryStatus", assessment.battery?.status);
+
+  const boundary = assessment.boundary || {};
+  const outside = boundary.out_of_bounds_sequences || [];
+  const errors = boundary.errors || [];
+  document.getElementById("boundaryDetails").textContent =
+    "Checked " + (boundary.checked_waypoint_count ?? 0) +
+    " of " + (boundary.waypoint_count ?? 0) +
+    " waypoints. Outside boundary: " + JSON.stringify(outside) +
+    (errors.length ? " Errors: " + errors.join("; ") : "");
+
+  const geofence = assessment.geofence || {};
+  document.getElementById("geofenceDetails").textContent =
+    "Horizontal violations: " +
+    JSON.stringify(geofence.horizontal_violation_sequences || []) +
+    " | Altitude violations: " +
+    JSON.stringify(geofence.altitude_violation_sequences || []);
+
+  const distance = assessment.route_distance || {};
+  document.getElementById("routeDistance").textContent =
+    distance.total_distance_km === undefined
+      ? "—"
+      : Number(distance.total_distance_km).toFixed(3) + " km";
+
+  const duration = assessment.duration || {};
+  document.getElementById("routeDuration").textContent =
+    duration.total_duration_min === undefined
+      ? "—"
+      : Number(duration.total_duration_min).toFixed(1) + " minutes";
+
+  const battery = assessment.battery || {};
+  document.getElementById("batteryDetails").textContent =
+    battery.endurance_minutes === undefined
+      ? "Battery endurance was not assessed."
+      : "Estimated endurance: " +
+        Number(battery.endurance_minutes).toFixed(1) +
+        " minutes. Estimated mission duration: " +
+        Number(duration.total_duration_min || 0).toFixed(1) +
+        " minutes.";
+
+  document.getElementById("altitudeReference").textContent =
+    assessment.altitude_reference || "Not specified";
+  document.getElementById("missionExecutionStatus").textContent =
+    assessment.execution_status || "PLANNED_NOT_EXECUTED";
+  document.getElementById("planningLimitations").textContent =
+    (assessment.limitations || []).join(" • ");
+}
+
 async function refresh() {
   try {
     const response = await fetch("/api/report", {cache:"no-store"});
@@ -164,6 +267,7 @@ async function refresh() {
     }
 
     document.getElementById("connection").textContent = "REPORT LOADED";
+    renderPlanningAssessment(data.planning_assessment);
     document.getElementById("frames").textContent = data.frames_processed;
     document.getElementById("detections").textContent = data.person_detections;
     document.getElementById("tracks").textContent = data.unique_track_ids;
