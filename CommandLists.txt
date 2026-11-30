@@ -1,0 +1,49 @@
+terminal1— Start with Terminal 1: Dashboard
+------------------------------------------------------------
+cd ~/AURORA
+source .venv/bin/activate
+
+
+PYTHONPATH=src python scripts/mission_dashboard.py \
+  --report datasets/aurora_pipeline_output.json \
+  --video datasets/aurora_pipeline_output_h264.mp4 \
+  --telemetry datasets/sitl_telemetry_latest.json \
+  --host 127.0.0.1 \
+  --port 8765
+
+
+
+Terminal 2: SITL / MAVProxy
+------------------------------------------------------------------------
+source ~/uav_recovery/ardupilot-venv/bin/activate
+cd ~/uav_recovery/ardupilot
+
+python Tools/autotest/sim_vehicle.py -v ArduCopter -f quad
+
+output add 127.0.0.1:14551
+
+
+
+
+Terminal 3: Mission Planner
+--------------------------------------------------------
+cd "$HOME/.wine/drive_c/Program Files (x86)/Mission Planner"
+
+ulimit -n 8192
+
+
+MONO_IOMAP=drive:case \
+LD_LIBRARY_PATH="$PWD:/lib/x86_64-linux-gnu" \
+mono MissionPlanner.exe
+
+
+Terminal 4: AURORA Telemetry
+--------------------------------------------------------
+
+
+
+
+
+
+
+
