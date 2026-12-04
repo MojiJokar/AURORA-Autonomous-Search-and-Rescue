@@ -13,6 +13,7 @@ from aurora.autonomy.mission_planning.route_metrics import calculate_route_dista
 from aurora.autonomy.mission_planning.duration import estimate_mission_duration
 from aurora.autonomy.mission_planning.battery import estimate_battery_endurance
 from aurora.autonomy.mission_planning.waypoints import MissionPlan
+from aurora.autonomy.mission_planning.readiness import assess_mission_readiness
 
 
 class MissionReportBuilder:
@@ -37,6 +38,7 @@ class MissionReportBuilder:
         self._tracks = {}
         self._telemetry_samples = []
         self._planning_assessment = None
+        self._readiness_assessment = None
 
     def add_frame(self, result, frame_number: int):
         """Add one processed frame to the mission report."""
@@ -209,6 +211,35 @@ class MissionReportBuilder:
             ],
         }
 
+
+    def add_readiness_assessment(
+        self,
+        mission,
+        *,
+        geofence=None,
+        battery_capacity_mah=None,
+        average_current_a=None,
+        reserve_percent=20.0,
+        operator_confirmations=None,
+        telemetry_snapshot=None,
+        telemetry_age_seconds=None,
+        require_live_telemetry=True,
+    ):
+        """Attach a separate M19 mission readiness assessment."""
+        assessment = assess_mission_readiness(
+            mission,
+            geofence=geofence,
+            battery_capacity_mah=battery_capacity_mah,
+            average_current_a=average_current_a,
+            reserve_percent=reserve_percent,
+            operator_confirmations=operator_confirmations,
+            telemetry_snapshot=telemetry_snapshot,
+            telemetry_age_seconds=telemetry_age_seconds,
+            require_live_telemetry=require_live_telemetry,
+        )
+        self._readiness_assessment = assessment.to_dict()
+        return assessment
+
     def to_dict(self):
         """Return the report in JSON-compatible form."""
         return {
@@ -227,6 +258,7 @@ class MissionReportBuilder:
                 key=lambda item: item["track_id"],
             ),
             "planning_assessment": self._planning_assessment,
+            "readiness_assessment": self._readiness_assessment,
             "telemetry": {
                 "sample_count": len(self._telemetry_samples),
                 "latest": (

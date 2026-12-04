@@ -89,6 +89,24 @@ footer { color:#8190a5; font-size:12px; margin-top:22px; }
   <div class="safety-detail" id="planningLimitations"></div>
 </section>
 
+<section id="readinessPanel" style="margin-top:16px">
+  <h2>Mission Execution Readiness — M19</h2>
+  <div class="sub">Software assessment only. NOT flight authorization.</div>
+  <p class="safety-line">Overall readiness:
+    <strong id="readinessOverallStatus" class="safety-unknown">INCOMPLETE</strong>
+  </p>
+  <div id="readinessChecks" class="safety-detail">
+    No readiness assessment is available.
+  </div>
+  <h3>Readiness limitations</h3>
+  <div id="readinessLimitations" class="safety-detail">
+    A passing software assessment does not authorize flight.
+  </div>
+  <p class="safety-line">Execution status:
+    <strong id="readinessExecutionStatus">PLANNED_NOT_EXECUTED</strong>
+  </p>
+</section>
+
 <section style="margin-top:16px">
   <h2>UAV Telemetry</h2>
   <div class="sub">Latest recorded snapshot — read-only</div>
@@ -224,6 +242,52 @@ function renderPlanningAssessment(assessment) {
     (assessment.limitations || []).join(" • ");
 }
 
+function renderReadinessAssessment(assessment) {
+  const overall = assessment?.status || "INCOMPLETE";
+  const overallElement = document.getElementById("readinessOverallStatus");
+
+  overallElement.textContent = overall;
+  overallElement.className =
+    overall === "READY" ? "safety-pass" :
+    overall === "NOT_READY" ? "safety-fail" : "safety-unknown";
+
+  const checks = assessment?.checks || [];
+  const container = document.getElementById("readinessChecks");
+
+  if (!checks.length) {
+    container.textContent = "No readiness assessment is available.";
+  } else {
+    container.replaceChildren();
+
+    for (const check of checks) {
+      const row = document.createElement("p");
+      row.className = "safety-line";
+
+      const label = document.createElement("strong");
+      label.textContent = String(check.name || "Unknown check") + ": ";
+
+      const status = document.createElement("span");
+      status.textContent = String(check.status || "NOT ASSESSED");
+      status.className =
+        check.status === "PASS" ? "safety-pass" :
+        check.status === "FAIL" ? "safety-fail" :
+        "safety-unknown";
+
+      row.append(label, status);
+      container.appendChild(row);
+    }
+  }
+
+  document.getElementById("readinessLimitations").textContent =
+    (assessment?.limitations || [
+      "No readiness assessment has been saved.",
+      "A passing software assessment is not flight authorization."
+    ]).join(" • ");
+
+  document.getElementById("readinessExecutionStatus").textContent =
+    assessment?.execution_status || "PLANNED_NOT_EXECUTED";
+}
+
 async function refresh() {
   try {
     const response = await fetch("/api/report", {cache:"no-store"});
@@ -268,6 +332,7 @@ async function refresh() {
 
     document.getElementById("connection").textContent = "REPORT LOADED";
     renderPlanningAssessment(data.planning_assessment);
+    renderReadinessAssessment(data.readiness_assessment);
     document.getElementById("frames").textContent = data.frames_processed;
     document.getElementById("detections").textContent = data.person_detections;
     document.getElementById("tracks").textContent = data.unique_track_ids;

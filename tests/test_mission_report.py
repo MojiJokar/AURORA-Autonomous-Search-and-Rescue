@@ -207,3 +207,56 @@ def test_planning_assessment_requires_battery_inputs_together():
             make_sample_mission(),
             battery_capacity_mah=5000,
         )
+
+
+def test_readiness_assessment_is_incomplete_when_inputs_are_missing():
+    builder = MissionReportBuilder("input.mp4", "output.mp4")
+
+    builder.add_readiness_assessment(make_sample_mission())
+
+    report = builder.to_dict()
+    assessment = report["readiness_assessment"]
+
+    assert assessment["status"] == "INCOMPLETE"
+    assert assessment["ready"] is False
+    assert assessment["execution_status"] == "PLANNED_NOT_EXECUTED"
+    assert report["planning_assessment"] is None
+
+
+def test_readiness_assessment_can_pass_explicit_offline_checks():
+    builder = MissionReportBuilder("input.mp4", "output.mp4")
+
+    confirmations = {
+        "airspace_reviewed": True,
+        "weather_reviewed": True,
+        "obstacles_reviewed": True,
+        "aircraft_inspected": True,
+        "emergency_plan_reviewed": True,
+    }
+
+    result = builder.add_readiness_assessment(
+        make_sample_mission(),
+        geofence=make_sample_geofence(),
+        battery_capacity_mah=100000,
+        average_current_a=1,
+        reserve_percent=20,
+        operator_confirmations=confirmations,
+        require_live_telemetry=False,
+    )
+
+    report = builder.to_dict()
+
+    assert result.status == "READY"
+    assert report["readiness_assessment"]["status"] == "READY"
+    assert report["readiness_assessment"]["ready"] is True
+    assert report["readiness_assessment"]["execution_status"] == (
+        "PLANNED_NOT_EXECUTED"
+    )
+    assert report["planning_assessment"] is None
+
+
+def test_readiness_assessment_rejects_invalid_mission():
+    builder = MissionReportBuilder("input.mp4", "output.mp4")
+
+    with pytest.raises(TypeError):
+        builder.add_readiness_assessment(None)
