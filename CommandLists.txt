@@ -1,49 +1,109 @@
-terminal1— Start with Terminal 1: Dashboard
-------------------------------------------------------------
+AURORA — SIMULATION STARTUP GUIDE
+=================================
+
+SYSTEM OVERVIEW
+--------------
+- Mission Planner: Displays the simulated aircraft and mission route.
+- ArduPilot SITL: Simulates the aircraft and its flight telemetry.
+- AURORA dashboard: Displays perception results, recorded video and telemetry.
+- AURORA map: Displays geolocated targets and search-grid information.
+- Camera status: Recorded video is currently used for perception. A live,
+  moving simulated terrain-camera feed is not yet integrated.
+
+Use five terminal windows or tabs for the five services below.
+
+
+TERMINAL 1 — AURORA DASHBOARD
+----------------------------
 cd ~/AURORA
 source .venv/bin/activate
 
-
 PYTHONPATH=src python scripts/mission_dashboard.py \
-  --report datasets/aurora_pipeline_output.json \
+  --report datasets/aurora_live_readiness_report.json \
   --video datasets/aurora_pipeline_output_h264.mp4 \
   --telemetry datasets/sitl_telemetry_latest.json \
   --host 127.0.0.1 \
   --port 8765
 
+Dashboard: http://127.0.0.1:8765
 
 
-Terminal 2: SITL / MAVProxy
-------------------------------------------------------------------------
-source ~/uav_recovery/ardupilot-venv/bin/activate
+TERMINAL 2 — ARDUPILOT SITL (DARMSTADT)
+--------------------------------------
 cd ~/uav_recovery/ardupilot
+source ~/uav_recovery/ardupilot-venv/bin/activate
 
-python Tools/autotest/sim_vehicle.py -v ArduCopter -f quad
+./Tools/autotest/sim_vehicle.py -v ArduCopter -f quad \
+  --console --no-rebuild \
+  --custom-location=49.8720,8.6500,144,90
+
+Wait for the MAVProxy prompt. Then enter:
 
 output add 127.0.0.1:14551
 
+This provides the secondary MAVLink stream for Mission Planner.
+The primary AURORA telemetry stream uses UDP port 14550.
 
 
-
-Terminal 3: Mission Planner
---------------------------------------------------------
+TERMINAL 3 — MISSION PLANNER
+---------------------------
 cd "$HOME/.wine/drive_c/Program Files (x86)/Mission Planner"
 
 ulimit -n 8192
-
 
 MONO_IOMAP=drive:case \
 LD_LIBRARY_PATH="$PWD:/lib/x86_64-linux-gnu" \
 mono MissionPlanner.exe
 
-
-Terminal 4: AURORA Telemetry
---------------------------------------------------------
-
+Connect to SITL using:
+127.0.0.1:14551
 
 
+TERMINAL 4 — AURORA TELEMETRY RECORDER
+--------------------------------------
+cd ~/AURORA
+source .venv/bin/activate
+
+PYTHONPATH=src python scripts/record_telemetry.py \
+  --source mavlink \
+  --endpoint udpin:0.0.0.0:14550 \
+  --duration 3600 \
+  --interval 1 \
+  --output datasets/sitl_telemetry.jsonl \
+  --latest datasets/sitl_telemetry_latest.json
 
 
+TERMINAL 5 — AURORA MAP SERVER
+------------------------------
+cd ~/AURORA
+source .venv/bin/activate
+
+PYTHONPATH=src python scripts/mission_map_server.py \
+  --geojson datasets/geolocated_targets.geojson \
+  --host 127.0.0.1 \
+  --port 8766
+
+Map: http://127.0.0.1:8766
 
 
+SIMULATED MISSION START — MISSION PLANNER
+-----------------------------------------
+1. Confirm SITL is running at the Darmstadt coordinates.
+2. Connect Mission Planner to 127.0.0.1:14551.
+3. Load and upload the corrected 22-entry SITL mission.
+4. Select GUIDED mode.
+5. Arm normally using Mission Planner. Never force-arm.
+6. Switch to AUTO mode.
+7. Select Mission Start from the MAVLink action menu.
+8. Verify that the simulated aircraft begins moving and climbing.
 
+The sequence above successfully initiated the simulated mission.
+Full waypoint completion and Return-to-Launch still require verification.
+
+
+IMPORTANT LIMITATIONS
+---------------------
+- This setup uses ArduPilot SITL, not a physical UAV.
+- AURORA's MAVLink telemetry integration is read-only.
+- The dashboard video is recorded footage, not a live simulated camera.
+- Real-world flight readiness has not been established.
