@@ -19,6 +19,11 @@ class TelemetrySnapshot:
     flight_mode: str | None = None
     gps_fix_type: int | None = None
     satellites_visible: int | None = None
+    battery_voltage_v: float | None = None
+    battery_current_a: float | None = None
+    battery_remaining_pct: int | None = None
+    sensor_health_ok: bool | None = None
+    sensor_health_flags: int | None = None
     timestamp: str = field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat()
     )
@@ -32,6 +37,8 @@ class TelemetrySnapshot:
             "relative_altitude_m",
             "ground_speed_m_s",
             "heading_deg",
+            "battery_voltage_v",
+            "battery_current_a",
         )
 
         for name in numeric_fields:
@@ -62,6 +69,19 @@ class TelemetrySnapshot:
                     raise ValueError(f"{name} must be an integer or None")
                 if value < 0:
                     raise ValueError(f"{name} cannot be negative")
+
+        if self.battery_remaining_pct is not None:
+            if isinstance(self.battery_remaining_pct, bool) or not isinstance(self.battery_remaining_pct, int):
+                raise ValueError("battery_remaining_pct must be an integer or None")
+            if not 0 <= self.battery_remaining_pct <= 100:
+                raise ValueError("battery_remaining_pct must be between 0 and 100")
+
+        if self.sensor_health_flags is not None:
+            if isinstance(self.sensor_health_flags, bool) or not isinstance(self.sensor_health_flags, int) or self.sensor_health_flags < 0:
+                raise ValueError("sensor_health_flags must be a non-negative integer or None")
+
+        if self.sensor_health_ok is not None and not isinstance(self.sensor_health_ok, bool):
+            raise ValueError("sensor_health_ok must be a boolean or None")
 
         if self.armed is not None and not isinstance(self.armed, bool):
             raise ValueError("armed must be a boolean or None")

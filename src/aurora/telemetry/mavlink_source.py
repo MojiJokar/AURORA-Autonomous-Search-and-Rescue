@@ -51,6 +51,11 @@ class MavlinkTelemetrySource:
             "flight_mode": None,
             "gps_fix_type": None,
             "satellites_visible": None,
+            "battery_voltage_v": None,
+            "battery_current_a": None,
+            "battery_remaining_pct": None,
+            "sensor_health_ok": None,
+            "sensor_health_flags": None,
         }
 
         # Initialize armed state from the heartbeat already received.
@@ -102,6 +107,39 @@ class MavlinkTelemetrySource:
             self.state["satellites_visible"] = int(
                 message.satellites_visible
             )
+
+        elif message_type == "SYS_STATUS":
+            voltage = getattr(message, "voltage_battery", 65535)
+            current = getattr(message, "current_battery", -1)
+            remaining = getattr(message, "battery_remaining", -1)
+
+            if voltage not in (None, 65535):
+                self.state["battery_voltage_v"] = voltage / 1000.0
+            if current is not None and current >= 0:
+                self.state["battery_current_a"] = current / 100.0
+            if remaining is not None and 0 <= remaining <= 100:
+                self.state["battery_remaining_pct"] = int(remaining)
+
+            enabled = getattr(message, "onboard_control_sensors_enabled", None)
+            healthy = getattr(message, "onboard_control_sensors_health", None)
+            if enabled is not None and healthy is not None:
+                unhealthy = int(enabled) & ~int(healthy)
+                self.state["sensor_health_flags"] = unhealthy
+                self.state["sensor_health_ok"] = unhealthy == 0
+
+        elif message_type == "BATTERY_STATUS":
+            voltages = getattr(message, "voltages", None)
+            if voltages:
+                valid = [v for v in voltages if v not in (0, 65535)]
+                if valid:
+                    self.state["battery_voltage_v"] = sum(valid) / 1000.0
+
+            current = getattr(message, "current_battery", -1)
+            remaining = getattr(message, "battery_remaining", -1)
+            if current is not None and current >= 0:
+                self.state["battery_current_a"] = current / 100.0
+            if remaining is not None and 0 <= remaining <= 100:
+                self.state["battery_remaining_pct"] = int(remaining)
 
         elif message_type == "HEARTBEAT":
             armed_flag = (
